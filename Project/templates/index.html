@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Search Engine - Project A</title>
+    <!-- Clean custom stylesheet (works 100% offline!) -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <!-- ===========================================================
+         SECTION 1: TOP NAVIGATION BAR
+         Shows project title, student info, and Reader/Analyst toggle
+         =========================================================== -->
+    <header class="navbar">
+        <div class="nav-left">
+            <h1>PDF Search Engine</h1>
+            <span class="subtitle">Project A &bull; Upadhyay Rinku RadheShyam (2310041270)</span>
+        </div>
+        <div class="nav-right">
+            <!-- Reader Mode = clean search view | Analyst Mode = full metrics & scorecard -->
+            <div class="mode-toggle" title="Switch between simple Reader view and full Analyst view">
+                <button id="btnReaderMode" class="mode-btn">Reader Mode</button>
+                <button id="btnAnalystMode" class="mode-btn active">Analyst Mode</button>
+            </div>
+            <!-- Theme Switcher: Light Mode / Dark Mode -->
+            <button id="btnThemeToggle" class="btn btn-theme" title="Switch between Light and Dark mode">Dark Mode</button>
+            <button id="btnPrint" class="btn btn-outline">Print Summary</button>
+            <button id="btnReset" class="btn btn-danger">Reset Session</button>
+        </div>
+    </header>
+
+    <!-- Notification toast banner for success/error feedback -->
+    <div id="statusBanner" class="status-banner hidden"></div>
+
+    <!-- ===========================================================
+         SECTION 2: MAIN TWO-COLUMN WORKSPACE
+         Left Sidebar: Upload, Folder Index, Null Policy & Filters
+         Right Main Area: Search Bar, Overview, Results & Scorecard
+         =========================================================== -->
+    <div class="workspace">
+
+        <!-- LEFT SIDEBAR -->
+        <aside class="sidebar">
+
+            <!-- Box 1: Upload PDFs (Drag & Drop + Sample Loader) -->
+            <div class="card">
+                <h3>1. Add PDF Documents</h3>
+
+                <div id="dropzone" class="dropzone">
+                    <p><strong>Drag &amp; Drop PDFs here</strong></p>
+                    <p class="muted">or click to browse files (Max 25 MB)</p>
+                    <input type="file" id="fileInput" accept=".pdf" multiple hidden>
+                </div>
+
+                <div class="button-row">
+                    <button id="btnLoadSamples" class="btn btn-secondary full-width">
+                        Load Sample PDFs
+                    </button>
+                </div>
+
+                <!-- Optional: Index a local folder directly -->
+                <div class="folder-box">
+                    <label for="folderPath">Or index a local folder path:</label>
+                    <div class="inline-group">
+                        <input type="text" id="folderPath" placeholder="e.g. C:\Notes\PDFs">
+                        <button id="btnIndexFolder" class="btn btn-primary">Index</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Box 2: Null-Value Handling Policy (Per-Session Override) -->
+            <div class="card analyst-only">
+                <h3>2. Null-Value Policy</h3>
+                <p class="muted small">Choose how blank/scanned pages and missing metadata are handled:</p>
+                <select id="nullPolicySelect" class="input-full">
+                    <option value="auto" selected>Auto-Smart (Threshold Policy)</option>
+                    <option value="keep_null">Keep Nulls (No Fill)</option>
+                    <option value="drop_empty">Drop Empty Pages</option>
+                    <option value="run_ocr">Run OCR on Scanned Pages</option>
+                    <option value="fill_metadata">Fill Missing Metadata Defaults</option>
+                </select>
+                <button id="btnReindex" class="btn btn-outline full-width" style="margin-top: 8px;">
+                    Apply &amp; Refresh Index
+                </button>
+            </div>
+
+            <!-- Box 3: Scoped Search Filters -->
+            <div class="card">
+                <h3>3. Search Filters</h3>
+
+                <label class="field-label">Filter by Document:</label>
+                <div id="docFilterList" class="doc-filter-list">
+                    <p class="muted small">No PDFs indexed yet.</p>
+                </div>
+
+                <div class="filter-grid">
+                    <div>
+                        <label for="minPage" class="field-label">Min Page</label>
+                        <input type="number" id="minPage" min="1" placeholder="1" class="input-full">
+                    </div>
+                    <div>
+                        <label for="maxPage" class="field-label">Max Page</label>
+                        <input type="number" id="maxPage" min="1" placeholder="Any" class="input-full">
+                    </div>
+                </div>
+
+                <div class="analyst-only" style="margin-top: 10px;">
+                    <label for="minScore" class="field-label">Min Relevance Score</label>
+                    <input type="number" id="minScore" min="0" step="0.5" placeholder="0.0" class="input-full">
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- RIGHT MAIN CONTENT AREA -->
+        <main class="main-content">
+
+            <!-- Corpus & Index Overview Cards -->
+            <section class="stats-grid analyst-only">
+                <div class="stat-card">
+                    <span class="stat-label">PDFs Loaded</span>
+                    <strong id="statFiles" class="stat-value">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Pages Indexed</span>
+                    <strong id="statPages" class="stat-value">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Extracted Chars</span>
+                    <strong id="statChars" class="stat-value">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Null / Blank Pages</span>
+                    <strong id="statNulls" class="stat-value">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Avg Quality Score</span>
+                    <strong id="statQuality" class="stat-value">0%</strong>
+                </div>
+            </section>
+
+            <!-- Search Bar + "What-If" Strategy Sandbox -->
+            <section class="card search-card">
+                <div class="search-bar-row">
+                    <input
+                        type="text"
+                        id="searchInput"
+                        placeholder="Type a keyword or phrase to search across all indexed PDFs..."
+                        autocomplete="off"
+                    >
+                    <button id="btnSearch" class="btn btn-primary">Search</button>
+                </div>
+
+                <!-- Search Strategy "What-If" Toggle & Export Buttons -->
+                <div class="search-controls">
+                    <div class="radio-group">
+                        <span class="small muted">Strategy:</span>
+                        <label>
+                            <input type="radio" name="searchMode" value="bm25" checked>
+                            Ranked Multi-Word (BM25)
+                        </label>
+                        <label>
+                            <input type="radio" name="searchMode" value="exact">
+                            Exact Phrase
+                        </label>
+                    </div>
+
+                    <div class="export-buttons">
+                        <button id="btnExportCSV" class="btn btn-outline btn-sm" disabled>Export CSV</button>
+                        <button id="btnExportJSON" class="btn btn-outline btn-sm" disabled>Export JSON</button>
+                    </div>
+                </div>
+
+                <!-- Related Keyword Prompts (Clickable Chips) -->
+                <div id="keywordPrompts" class="keyword-chips"></div>
+            </section>
+
+            <!-- Match Coverage & Extractive Snippet Digest -->
+            <section id="digestBox" class="card digest-card hidden">
+                <div class="digest-header">
+                    <h3>Extractive Snippet Digest</h3>
+                    <span id="coverageBadge" class="badge badge-blue"></span>
+                </div>
+                <ul id="digestList" class="digest-list"></ul>
+            </section>
+
+            <!-- Search Results List -->
+            <section class="card">
+                <div class="section-header">
+                    <h3>Search Results</h3>
+                    <span id="resultCount" class="muted small">Enter a query above to start searching.</span>
+                </div>
+                <div id="resultsContainer" class="results-list">
+                    <p class="muted">Tip: Click <strong>Load Sample PDFs</strong> on the left to test the search engine immediately.</p>
+                </div>
+            </section>
+
+            <!-- Analyst Panels: Index Quality Scorecard & Live Null Log -->
+            <section class="card analyst-only">
+                <h3>Index Quality Scorecard</h3>
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Document</th>
+                                <th>Pages</th>
+                                <th>Null Ratio</th>
+                                <th>Quality</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="scorecardBody">
+                            <tr><td colspan="6" class="muted">No documents indexed yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Live Null & Fallback Log -->
+            <section class="card analyst-only">
+                <h3>Live Null &amp; Fallback Log</h3>
+                <ul id="fallbackLogList" class="log-list">
+                    <li class="muted">No null-handling or OCR events logged yet.</li>
+                </ul>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Frontend Logic (Vanilla JS + Fetch API) -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
