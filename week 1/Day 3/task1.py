@@ -1,5 +1,8 @@
-prices = [120, 450, 80, 999, 250, 310, 620, 150, 740, 280]
-avg_price = sum(prices) / len(prices)
-above_avg = [p for p in prices if p > avg_price]
-print("1. Average Price:", avg_price)
-print("   Prices above average:", above_avg)
+student_marks = {
+    "Riya": 88,
+    "Aman": 64,
+    "Sara": 92,
+    "Kabir": 75,
+    "Neha": 81
+}
+top_students = {name: marks for name, marks in student_marks.items() if marks > 75}
